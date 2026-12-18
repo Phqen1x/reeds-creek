@@ -14,6 +14,18 @@ OUT = os.path.join(ROOT, "assets", "models")
 TEX = os.path.join(ROOT, "assets", "textures")
 os.makedirs(OUT, exist_ok=True); os.makedirs(TEX, exist_ok=True)
 RNG = np.random.default_rng(1799)
+# Cartoon look: every colour is pushed brighter and more saturated than life.
+TOON_SAT, TOON_VAL = 1.45, 1.12
+
+def toon(c):
+    import colorsys
+    h, sa, v = colorsys.rgb_to_hsv(*c)
+    return colorsys.hsv_to_rgb(h, min(1.0, sa * TOON_SAT), min(1.0, v * TOON_VAL))
+
+def toon_arr(a):
+    """Same boost for a HxWx3 texture."""
+    grey = a.mean(axis=2, keepdims=True)
+    return np.clip((grey + (a - grey) * TOON_SAT) * TOON_VAL, 0.0, 1.0)
 
 # ---------- helpers ----------
 def reset():
@@ -24,8 +36,8 @@ def mat(name, color, rough=0.5, metal=0.0, emit=None, strength=0.0, alpha=1.0, i
     m.use_nodes = True
     nt = m.node_tree
     p = nt.nodes.get("Principled BSDF")
-    p.inputs["Base Color"].default_value = (*color, 1)
-    p.inputs["Roughness"].default_value = rough
+    p.inputs["Base Color"].default_value = (*toon(color), 1)
+    p.inputs["Roughness"].default_value = min(rough, 0.75)
     p.inputs["Metallic"].default_value = metal
     if emit is not None:
         p.inputs["Emission Color"].default_value = (*emit, 1)
@@ -111,6 +123,7 @@ def tube(points, r, m):
 
 def save_img(name, arr):
     """arr: HxWx3 float 0..1 -> PNG on disk and a Blender image (packed into the glb on export)."""
+    arr = toon_arr(arr)
     h, w, _ = arr.shape
     rgba = np.concatenate([arr, np.ones((h, w, 1))], axis=2)[::-1].astype(np.float32)
     img = bpy.data.images.new(name, w, h)
@@ -717,7 +730,31 @@ def fp_hammer():
     o = cyl(0.05, 0.2, (0, 0.02, 0.34), m["iron"], (0, math.pi / 2, 0), 16)
     export("fp_hammer")
 
-JOBS = [prospector_torso, prospector_arm, prospector_leg, abigail, fp_pan, fp_hammer, dig_crew, steam_shovel, dredge, flume, conveyor, arrow, rocker, trommel, amalgam_table, stamp_mill,
+def _hat(name, felt, band, flat=False):
+    """A chunky cartoon hat for a Kenney Mini Character's head bone; origin at the bottom centre.
+    Sized in the characters' own units (their heads are about 0.3 wide)."""
+    reset()
+    fm = mat(name + "_felt", felt, 0.8); bm = mat(name + "_band", band, 0.6)
+    brim = cyl(0.27, 0.025, (0, 0, 0.012), fm, verts=32, bev=0.008)
+    if not flat:  # curl the brim up at the sides
+        for v in brim.data.vertices:
+            v.co.z += 0.09 * (abs(v.co.x) / 0.27) ** 3
+    crown = cyl(0.165, 0.16 if not flat else 0.1, (0, 0, 0.09 if not flat else 0.06), fm, verts=24, bev=0.02)
+    if not flat:  # pinch the top
+        for v in crown.data.vertices:
+            if v.co.z > 0.0:
+                v.co.x *= 0.85; v.co.y *= 0.92
+                if abs(v.co.x) < 0.05: v.co.z -= 0.035
+    cyl(0.168, 0.035, (0, 0, 0.04), bm, verts=24)
+    export(name)
+
+def cowboy_hat():
+    _hat("cowboy_hat", (0.55, 0.3, 0.14), (0.85, 0.12, 0.1))
+
+def straw_hat():
+    _hat("straw_hat", (0.95, 0.78, 0.3), (0.15, 0.35, 0.85), flat=True)
+
+JOBS = [cowboy_hat, straw_hat, prospector_torso, prospector_arm, prospector_leg, abigail, fp_pan, fp_hammer, dig_crew, steam_shovel, dredge, flume, conveyor, arrow, rocker, trommel, amalgam_table, stamp_mill,
         detector, smelter, depot, wagon, items, pine, oak_tree, cabin, waterwheel, rock, fence, barrel, sluice_bridge]
 
 if __name__ == "__main__":

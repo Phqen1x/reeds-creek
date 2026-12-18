@@ -1,6 +1,8 @@
 //! Reed's Creek: The Carolina Gold Works.
 //! Dig a finite mountain, belt it through crushers and washers, smelt the gold and ship it to the Charlotte Mint.
+mod cast;
 mod fac;
+mod physics;
 mod play;
 mod player;
 mod sim;
@@ -191,7 +193,7 @@ fn main() {
     let (w, h) = if args.headless() { (1280, 720) } else { (1600, 900) };
     let mut app = App::new();
     app.insert_resource(ClearColor(world::SKY))
-        .insert_resource(GlobalAmbientLight { color: Color::srgb(0.85, 0.9, 1.0), brightness: 380.0, ..default() })
+        .insert_resource(GlobalAmbientLight { color: Color::srgb(0.85, 0.9, 1.0), brightness: 520.0, ..default() })
         .insert_resource(Time::<Fixed>::from_hz(30.0))
         .insert_resource(game)
         .insert_resource(args.clone())
@@ -208,7 +210,7 @@ fn main() {
                 })
                 .set(AssetPlugin { file_path: asset_dir(), ..default() }),
         )
-        .add_plugins((world::WorldPlugin, view::ViewPlugin, player::PlayerPlugin, play::PlayPlugin, ui::UiPlugin))
+        .add_plugins((cast::CastPlugin, physics::PhysicsPlugin, world::WorldPlugin, view::ViewPlugin, player::PlayerPlugin, play::PlayPlugin, ui::UiPlugin))
         .add_systems(Startup, set_speed)
         .add_systems(FixedUpdate, sim_step)
         .add_systems(PreUpdate, hand_out_events)

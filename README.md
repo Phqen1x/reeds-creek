@@ -2,9 +2,12 @@
 
 A first-person 3D gold-rush factory game built with [Bevy](https://bevyengine.org/) 0.20. You walk the claim as a prospector: pan the creek and the red mound by hand, build dig crews, flumes, washers and smelters, and ship the gold to the Charlotte Mint. Abigail Reed keeps the research ledger at the assay office.
 
+The look is bright and cartoonish: animated Kenney characters, chunky low-poly trees and props, and toy-box physics where dirt clods bounce, new machines drop in and wobble, demolished ones go flying and big moments shake the camera.
+
 ![Abigail at the assay office](docs/start_02_abigail.png)
 ![The works from the mound](docs/late_01_mound_top.png)
 ![Third-person view](docs/late_04_third_person.png)
+![The claim from the mound](docs/late_07_overview.png)
 
 ## Build and run
 
@@ -39,7 +42,10 @@ On Linux you also need the usual Bevy system packages (ALSA and udev headers, Vu
 - `src/sim.rs`: mountain, strata, research tree and contracts
 - `src/fac.rs`: factory simulation and test bot
 - `src/player.rs`: the prospector: walking, collision, first and third person camera, hands
+- `src/cast.rs`: animated characters (prospector, Abigail, hired crews) with hats and tools on their bones
+- `src/physics.rs`: bouncing debris, drop-in and demolish effects, camera shake
 - `src/play.rs`, `src/ui.rs`, `src/view.rs`, `src/world.rs`: aiming and actions, HUD, rendering and the 3D world
-- `assets/`: models (glTF), sounds, textures and fonts (DejaVu, see its license)
+- `assets/`: models (glTF), sounds, textures and fonts (DejaVu, see its license); `assets/kenney/` holds the Kenney models (CC0, see CREDITS.md)
 - `tools/make_models.py`: regenerates the models in Blender (`blender -b -P tools/make_models.py`)
 - `tools/make_sounds.py`: regenerates the sound effects
+- `tools/import_kenney.py`: copies the Kenney models in from a kenney-assets checkout (`python3 tools/import_kenney.py /path/to/kenney-assets`)

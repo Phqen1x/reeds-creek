@@ -261,6 +261,7 @@ fn clicks(
     time: Res<Time<Real>>,
     args: Res<Args>,
     mut player: ResMut<Player>,
+    mut shake: ResMut<crate::physics::Shake>,
 ) {
     build.pan_cd -= time.delta_secs();
     if args.headless() {
@@ -365,7 +366,9 @@ fn clicks(
             player.swing = 0.35;
             let p = g.f.all_items().find(|(_, i)| i.id == id).map(|(b, i)| item_pos(b.tile, b.dir, i.prog, i.id)).unwrap_or(Vec3::ZERO);
             floats.add(p + Vec3::Y * 1.2, format!("+{n} specimen nugget{}", if n > 1 { "s" } else { "" }), 1);
-            crate::view::burst(&mut commands, &fx, p + Vec3::Y * 0.5, 12, 99, 3.0, 0.07);
+            crate::physics::debris(&mut commands, &fx, p + Vec3::Y * 0.5, 14, fx.gold.clone(), 5.5, 0.08);
+            crate::physics::debris(&mut commands, &fx, p + Vec3::Y * 0.5, 6, fx.dust[2].clone(), 4.5, 0.12);
+            shake.add(0.3);
             play(&mut commands, &sfx, "clink");
             g.econ.flag("assayed");
             return;
@@ -393,7 +396,7 @@ fn clicks(
                     }
                     let txt = if nugget { format!("+{} and a nugget!", sim::money(cash.max(1.0))) } else { format!("+{}", sim::money(cash.max(1.0))) };
                     floats.add(p + Vec3::Y * 0.8, txt, if nugget { 1 } else { 0 });
-                    crate::view::burst(&mut commands, &fx, p + Vec3::Y * 0.2, 5, s, 2.5, 0.1);
+                    crate::physics::debris(&mut commands, &fx, p + Vec3::Y * 0.3, 5, crate::physics::mat(&fx, s), 3.8, 0.13);
                     if nugget {
                         play(&mut commands, &sfx, "clink");
                     }
@@ -540,6 +543,7 @@ fn shots_mode(
             (-6.0, 19.5, -1.2, -0.3, true, "late_04_third_person", false, None, None, false),
             (-17.0, 9.0, 2.6, -0.08, false, "late_05_ledger", true, None, None, false),
             (8.0, 24.5, 1.9, -0.15, false, "late_06_depot_road", false, None, None, false),
+            (1.0, -1.5, 3.1, -0.42, true, "late_07_overview", false, None, None, false),
         ]
     } else {
         vec![

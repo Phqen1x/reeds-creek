@@ -4,6 +4,7 @@ use crate::fac::{dvec, tile_center, Ev, Status, T2, ROAD_Z};
 use crate::sim::{Kind, MKind, Mountain, CELLS, CELL, WORLD_HALF};
 use crate::world::{ground_height, hash, Fx, Models, Sfx};
 use crate::{Args, Evs, Game};
+use crate::physics::{self, debris, fling, Pop, Shake};
 use bevy::{
     light::NotShadowCaster,
     prelude::*,
@@ -103,6 +104,9 @@ fn spawn_building(commands: &mut Commands, models: &Models, fx: &Fx, kind: MKind
     let def = crate::sim::mdef(kind);
     let pos = tile_pos(t);
     let mut e = commands.spawn((BldView(t), Transform::from_translation(pos).with_rotation(dir_rot(dir)), Visibility::default()));
+    if matches!(kind, MKind::DigCrew | MKind::Rocker | MKind::Depot) {
+        e.insert(crate::cast::Crew(kind));
+    }
     e.with_children(|p| {
         match kind {
             MKind::Rocker => {
@@ -165,7 +169,15 @@ fn spawn_building(commands: &mut Commands, models: &Models, fx: &Fx, kind: MKind
     e.id()
 }
 
-fn sync_buildings(mut commands: Commands, game: Res<Game>, mut views: ResMut<Views>, models: Res<Models>, fx: Res<Fx>) {
+fn sync_buildings(
+    mut commands: Commands,
+    game: Res<Game>,
+    mut views: ResMut<Views>,
+    models: Res<Models>,
+    fx: Res<Fx>,
+    mut shake: ResMut<Shake>,
+    mut first: Local<bool>,
+) {
     let f = &game.f;
     let stale: Vec<T2> = views
         .blds
@@ -175,15 +187,26 @@ fn sync_buildings(mut commands: Commands, game: Res<Game>, mut views: ResMut<Vie
         .collect();
     for t in stale {
         if let Some((e, _, _)) = views.blds.remove(&t) {
-            commands.entity(e).despawn();
+            if f.blds.contains_key(&t) {
+                commands.entity(e).despawn();
+            } else {
+                // demolished: send it flying
+                commands.entity(e).remove::<BldView>();
+                fling(&mut commands, &fx, &mut shake, e, tile_pos(t));
+            }
         }
     }
     for b in f.blds.values() {
         if !views.blds.contains_key(&b.tile) {
             let e = spawn_building(&mut commands, &models, &fx, b.kind, b.tile, b.dir);
+            // buildings that were there when the game loaded just appear; new ones drop in
+            if *first && !b.kind.is_belt() {
+                commands.entity(e).insert(Pop::new(tile_pos(b.tile)));
+            }
             views.blds.insert(b.tile, (e, b.kind, b.dir));
         }
     }
+    *first = true;
     // alarm lamps over machines in trouble
     for b in f.blds.values() {
         let bad = b.status.bad() && !(b.kind.is_belt() && b.status == Status::Blocked) && !(b.status == Status::Starved && !b.kind.is_washer());
@@ -382,14 +405,24 @@ pub fn burst(commands: &mut Commands, fx: &Fx, at: Vec3, n: usize, mat: usize, s
     }
 }
 
-fn sim_effects(mut commands: Commands, evs: Res<Evs>, game: Res<Game>, fx: Res<Fx>, models: Res<Models>, mut floats: ResMut<crate::ui::Floats>) {
+fn sim_effects(
+    mut commands: Commands,
+    evs: Res<Evs>,
+    game: Res<Game>,
+    fx: Res<Fx>,
+    models: Res<Models>,
+    mut floats: ResMut<crate::ui::Floats>,
+    mut shake: ResMut<Shake>,
+    player: Res<crate::player::Player>,
+) {
+    let near = |p: Vec3| (1.0 - p.distance(player.pos) / 14.0).max(0.0);
     for e in &evs.frame {
         match e {
             Ev::Dig { cell, .. } => {
                 let (x, z) = Mountain::cell_center(cell % CELLS, cell / CELLS);
                 let y = ground_height(&game.m, x, z);
                 let s = game.m.surface_stratum(*cell).unwrap_or(4);
-                burst(&mut commands, &fx, Vec3::new(x, y + 0.2, z), 6, s, 3.0, 0.14);
+                debris(&mut commands, &fx, Vec3::new(x, y + 0.25, z), 4, physics::mat(&fx, s), 5.0, 0.18);
             }
             Ev::Wash { tile, nugget } => {
                 let p = tile_pos(*tile) + Vec3::Y * 1.0;
@@ -413,6 +446,7 @@ fn sim_effects(mut commands: Commands, evs: Res<Evs>, game: Res<Game>, fx: Res<F
             }
             Ev::Stamp { tile } => {
                 burst(&mut commands, &fx, tile_pos(*tile) + Vec3::Y * 0.6, 4, 2, 2.0, 0.09);
+                shake.add(0.06 * near(tile_pos(*tile)));
             }
             Ev::Smelt { tile } => {
                 burst(&mut commands, &fx, tile_pos(*tile) + Vec3::new(0.0, 1.0, 0.0), 8, 99, 2.0, 0.06);
@@ -420,12 +454,17 @@ fn sim_effects(mut commands: Commands, evs: Res<Evs>, game: Res<Game>, fx: Res<F
             Ev::Spill { tile, oz } => {
                 let b = game.f.blds.get(tile);
                 let p = b.map(|b| tile_pos(b.tile) + { let d = dvec(b.dir); Vec3::new(d.0 as f32, 0.0, d.1 as f32) * 1.1 }).unwrap_or(tile_pos(*tile));
-                burst(&mut commands, &fx, p + Vec3::Y * 0.6, 6, 0, 1.5, 0.12);
+                // the load tumbles off the end of the flume
+                debris(&mut commands, &fx, p + Vec3::Y * 0.8, 10, fx.dust[0].clone(), 3.5, 0.16);
+                debris(&mut commands, &fx, p + Vec3::Y * 0.8, 3, fx.gold.clone(), 3.0, 0.1);
+                shake.add(0.2 * near(p));
                 floats.add(p + Vec3::Y * 1.6, format!("Spilled! -{:.1} oz", oz), 2);
             }
             Ev::Ship { tile, oz, cash } => {
                 let p = tile_pos(*tile);
                 floats.add(p + Vec3::Y * 3.4, format!("+{}  ({})", crate::sim::money(*cash), crate::sim::oz_str(*oz)), 0);
+                debris(&mut commands, &fx, p + Vec3::Y * 1.2, 14, fx.gold.clone(), 6.5, 0.09);
+                shake.add(0.15 * near(p));
                 let road = Vec3::new(p.x, 0.0, ROAD_Z);
                 let path = vec![p + Vec3::Z * 1.2, road, Vec3::new(60.0, 0.0, ROAD_Z)];
                 commands.spawn((
@@ -433,6 +472,11 @@ fn sim_effects(mut commands: Commands, evs: Res<Evs>, game: Res<Game>, fx: Res<F
                     WorldAssetRoot(models.get("wagon")),
                     Transform::from_translation(p),
                 ));
+            }
+            Ev::Contract(_) => {
+                // a gold fountain where the prospector stands
+                debris(&mut commands, &fx, player.pos + player.forward() * 2.5 + Vec3::Y * 0.5, 40, fx.gold.clone(), 9.0, 0.11);
+                shake.add(0.7);
             }
             _ => {}
         }

@@ -1,5 +1,6 @@
 //! The prospector: walking the claim in first person (or over the shoulder with V),
 //! mouse look, collisions with the land, machines and scenery, and the hands you see in view.
+use crate::cast::{spawn_actor, Actor, Props, Rigs};
 use crate::fac::{tile_center, CABIN, CREEK_Z};
 use crate::play::Build;
 use crate::sim::MKind;
@@ -15,7 +16,7 @@ use bevy::{
     world_serialization::WorldAssetRoot,
 };
 
-pub const EYE: f32 = 1.66;
+pub const EYE: f32 = 1.55;
 const RADIUS: f32 = 0.3;
 const STEP_UP: f32 = 0.5;
 const BOUND: f32 = 46.0;
@@ -92,25 +93,14 @@ pub struct Npc;
 #[derive(Component)]
 struct Body;
 #[derive(Component)]
-struct Limb {
-    side: f32,
-    leg: bool,
-}
-#[derive(Component)]
 struct Hands;
 #[derive(Component)]
 struct HandModel(u8);
 
-fn spawn_body(mut commands: Commands, models: Res<Models>, cam: Single<Entity, With<MainCam>>) {
-    commands
-        .spawn((Body, Transform::default(), Visibility::Hidden))
-        .with_children(|p| {
-            p.spawn((WorldAssetRoot(models.get("prospector_torso")), Transform::from_xyz(0.0, 0.88, 0.0)));
-            for side in [-1.0f32, 1.0] {
-                p.spawn((Limb { side, leg: true }, WorldAssetRoot(models.get("prospector_leg")), Transform::from_xyz(side * 0.09, 0.88, 0.0)));
-                p.spawn((Limb { side, leg: false }, WorldAssetRoot(models.get("prospector_arm")), Transform::from_xyz(side * 0.22, 1.42, 0.0)));
-            }
-        });
+fn spawn_body(mut commands: Commands, models: Res<Models>, rigs: Res<Rigs>, cam: Single<Entity, With<MainCam>>) {
+    let props = Props(vec![("head", models.get("cowboy_hat"), crate::cast::hat_tf())]);
+    let e = spawn_actor(&mut commands, &rigs, "character-male-e", "idle", Transform::default(), props);
+    commands.entity(e).insert((Body, Visibility::Hidden));
     // what you see in your own hands, attached to the camera
     commands.entity(*cam).with_children(|c| {
         c.spawn((Hands, Transform::default(), Visibility::Inherited)).with_children(|h| {
@@ -361,28 +351,26 @@ fn walk(
     }
 }
 
-fn body(
-    player: Res<Player>,
-    mut root: Single<(&mut Transform, &mut Visibility), With<Body>>,
-    mut limbs: Query<(&Limb, &mut Transform), Without<Body>>,
-    time: Res<Time<Real>>,
-) {
-    let (ref mut tf, ref mut vis) = *root;
+fn body(player: Res<Player>, mut root: Single<(&mut Transform, &mut Visibility, &mut Actor), With<Body>>) {
+    let (ref mut tf, ref mut vis, ref mut actor) = *root;
     **vis = if player.third { Visibility::Inherited } else { Visibility::Hidden };
     tf.translation = player.pos;
     tf.rotation = Quat::from_rotation_y(player.yaw);
-    let amp = (player.speed / 4.6).min(1.6) * 0.55;
-    let s = (player.phase * 1.0).sin();
-    for (l, mut t) in &mut limbs {
-        let mut a = s * amp * l.side * if l.leg { 1.0 } else { -0.8 };
-        if !l.leg && l.side > 0.0 && player.swing > 0.0 {
-            a = -1.6 + (0.35 - player.swing) * 6.0;
-        }
-        if !l.leg && player.pan_anim > 0.0 {
-            a = -1.1 + (time.elapsed_secs() * 9.0).sin() * 0.1;
-        }
-        t.rotation = Quat::from_rotation_x(a);
-    }
+    let (clip, speed) = if !player.grounded {
+        ("jump", 1.0)
+    } else if player.swing > 0.0 {
+        ("attack-melee-right", 1.6)
+    } else if player.pan_anim > 0.0 {
+        ("interact-right", 1.0)
+    } else if player.speed > 6.0 {
+        ("sprint", player.speed / 8.5)
+    } else if player.speed > 0.5 {
+        ("walk", player.speed / 3.2)
+    } else {
+        ("idle", 1.0)
+    };
+    actor.clip = clip;
+    actor.speed = speed;
 }
 
 fn hands(

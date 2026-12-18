@@ -32,7 +32,7 @@ On Linux you also need the usual Bevy system packages (ALSA and udev headers, Vu
 from the `mesa-2404` snap through the `gpu-2404` interface; sound goes through PulseAudio/PipeWire.
 
 ```
-snapcraft                                   # builds reeds-creek_0.3.2_amd64.snap
+snapcraft pack                                 # builds reeds-creek_0.3.2_amd64.snap
 sudo snap install --dangerous ./reeds-creek_0.3.2_amd64.snap
 sudo snap install mesa-2404                 # if snapd didn't pull it in
 sudo snap connect reeds-creek:gpu-2404 mesa-2404

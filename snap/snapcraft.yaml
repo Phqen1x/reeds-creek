@@ -19,19 +19,6 @@ apps:
     plugs: [desktop, wayland, x11, opengl, audio-playback]
 
 plugs:
-  cursors:
-    plugin: nil
-    stage-packages: [adwaita-icon-theme]
-    override-build: |
-      craftctl default
-      mkdir -p $CRAFT_PART_INSTALL/usr/share/icons/default
-      printf '[Icon Theme]\nInherits=Adwaita\n' > $CRAFT_PART_INSTALL/usr/share/icons/default/index.theme
-    stage:
-      - usr/share/icons/Adwaita/cursors
-      - usr/share/icons/Adwaita/cursor.theme
-      - usr/share/icons/Adwaita/index.theme
-      - usr/share/icons/default/index.theme
-
   gpu-2404:
     interface: content
     target: $SNAP/gpu-2404
@@ -66,6 +53,19 @@ parts:
       launch: bin/launch
       asound.conf: etc/asound.conf
     stage: [bin/launch, etc/asound.conf]
+
+  cursors:
+    plugin: nil
+    stage-packages: [adwaita-icon-theme]
+    override-build: |
+      craftctl default
+      mkdir -p $CRAFT_PART_INSTALL/usr/share/icons/default
+      printf '[Icon Theme]\nInherits=Adwaita\n' > $CRAFT_PART_INSTALL/usr/share/icons/default/index.theme
+    stage:
+      - usr/share/icons/Adwaita/cursors
+      - usr/share/icons/Adwaita/cursor.theme
+      - usr/share/icons/Adwaita/index.theme
+      - usr/share/icons/default/index.theme
 
   gpu-2404:
     after: [game, cursors]

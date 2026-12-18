@@ -1,0 +1,63 @@
+name: reeds-creek
+version: '0.3.0'
+summary: First-person gold-rush factory game
+description: |
+  Reed's Creek: The Carolina Gold Works. Walk the claim as a prospector, pan the creek,
+  build dig crews, flumes, washers and smelters, and ship gold to the Charlotte Mint.
+  Built with Bevy. Characters and scenery by Kenney (CC0).
+base: core24
+grade: devel
+confinement: strict
+platforms:
+  amd64:
+
+apps:
+  reeds-creek:
+    command: bin/launch
+    command-chain: [bin/gpu-2404-wrapper]
+    desktop: meta/gui/reeds-creek.desktop
+    plugs: [desktop, wayland, x11, opengl, audio-playback]
+
+plugs:
+  gpu-2404:
+    interface: content
+    target: $SNAP/gpu-2404
+    default-provider: mesa-2404
+
+parts:
+  game:
+    plugin: rust
+    source: .
+    rust-channel: stable
+    build-packages: [pkg-config, libasound2-dev, libudev-dev, libwayland-dev, libxkbcommon-dev]
+    stage-packages:
+      - libasound2t64
+      - libasound2-plugins
+      - libxcursor1
+      - libxi6
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+    override-build: |
+      craftctl default
+      # the game looks for assets/ beside its binary
+      mv $CRAFT_PART_INSTALL/bin/reeds_creek $CRAFT_PART_INSTALL/reeds-creek-bin
+      cp -rL assets $CRAFT_PART_INSTALL/assets
+      cp CREDITS.md $CRAFT_PART_INSTALL/
+
+  launcher:
+    plugin: dump
+    source: snap/local
+    organize:
+      launch: bin/launch
+      asound.conf: etc/asound.conf
+    stage: [bin/launch, etc/asound.conf]
+
+  gpu-2404:
+    after: [game]
+    source: https://github.com/canonical/gpu-snap.git
+    plugin: dump
+    override-prime: |
+      craftctl default
+      ${CRAFT_PART_SRC}/bin/gpu-2404-cleanup mesa-2404
+    prime:
+      - bin/gpu-2404-wrapper

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Reed's Creek launcher: bundled libraries, and ALSA routed through PulseAudio/PipeWire
+# (the only sound path a strictly confined snap may use).
+ARCH=x86_64-linux-gnu
+export LD_LIBRARY_PATH="$SNAP/usr/lib/$ARCH:$SNAP/usr/lib/$ARCH/alsa-lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export ALSA_CONFIG_PATH="$SNAP/etc/asound.conf"
+export ALSA_CONFIG_DIR="$SNAP/usr/share/alsa"
+export ALSA_PLUGIN_DIR="$SNAP/usr/lib/$ARCH/alsa-lib"
+if [ -n "$XDG_RUNTIME_DIR" ]; then
+  export PULSE_SERVER="unix:${XDG_RUNTIME_DIR%/snap.*}/pulse/native"
+  [ -S "${PULSE_SERVER#unix:}" ] || export PULSE_SERVER="unix:/run/user/$(id -u)/pulse/native"
+fi
+exec "$SNAP/reeds-creek-bin" "$@"

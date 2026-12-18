@@ -26,6 +26,21 @@ On Linux you also need the usual Bevy system packages (ALSA and udev headers, Vu
 - `--shots DIR`: render screenshots to DIR and exit (`--warp MIN` jumps ahead MIN minutes)
 - `--bot SECS --speed N`: let the test bot play for SECS seconds at N times speed
 
+## Snap
+
+`snap/snapcraft.yaml` packages the game as a strictly confined snap (base core24). Graphics come
+from the `mesa-2404` snap through the `gpu-2404` interface; sound goes through PulseAudio/PipeWire.
+
+```
+snapcraft                                   # builds reeds-creek_0.3.0_amd64.snap
+sudo snap install --dangerous ./reeds-creek_0.3.0_amd64.snap
+sudo snap install mesa-2404                 # if snapd didn't pull it in
+sudo snap connect reeds-creek:gpu-2404 mesa-2404
+reeds-creek
+```
+
+Saves live in `~/snap/reeds-creek/current/.local/share/reeds-creek/`.
+
 ## Controls
 
 - **Walk:** WASD or arrow keys, mouse to look, Shift to run, Space to jump, H to go home to the cabin

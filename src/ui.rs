@@ -36,6 +36,8 @@ pub struct UiState {
     pub pointer_over_ui: bool,
     pub right_cancels: bool,
     pub tech_open: bool,
+    /// what a click or E does right now, shown under the crosshair
+    pub prompt: String,
     toasts: VecDeque<(String, f32)>,
     letters: VecDeque<String>,
     letter: Option<String>,
@@ -53,6 +55,9 @@ impl UiState {
         while self.toasts.len() > 3 {
             self.toasts.pop_front();
         }
+    }
+    pub fn fold_letter(&mut self) {
+        self.letter = None;
     }
     fn letter(&mut self, id: &str) {
         self.letters.push_back(id.into());
@@ -129,6 +134,12 @@ struct LedgerHead;
 struct Blocks;
 #[derive(Component)]
 struct FloatText;
+#[derive(Component)]
+struct Crosshair;
+#[derive(Component)]
+struct PromptText;
+#[derive(Component)]
+struct PromptBox;
 
 const PANEL: Color = Color::srgba(0.13, 0.09, 0.06, 0.86);
 const PAPER: Color = Color::srgba(0.93, 0.87, 0.74, 0.96);
@@ -254,7 +265,7 @@ fn build_hud(mut commands: Commands, fonts: Res<Fonts>) {
         children![
             (LetterSubject, Text::new(""), tf(b, 16.0), TextColor(INK), Pickable::IGNORE),
             (LetterBody, Text::new(""), tf(r, 14.0), TextColor(INK), Pickable::IGNORE),
-            (Text::new("- Abigail Reed   (click to fold away)"), tf(r, 12.0), TextColor(Color::srgb(0.45, 0.35, 0.25)), Pickable::IGNORE),
+            (Text::new("- Abigail Reed      [F] fold the letter away"), tf(r, 12.0), TextColor(Color::srgb(0.45, 0.35, 0.25)), Pickable::IGNORE),
         ],
     ));
     // toast line
@@ -262,6 +273,40 @@ fn build_hud(mut commands: Commands, fonts: Res<Fonts>) {
         Node { position_type: PositionType::Absolute, bottom: px(112), width: percent(100), justify_content: JustifyContent::Center, ..default() },
         Pickable::IGNORE,
         children![(ToastText, Text::new(""), tf(b, 17.0), TextColor(CREAM), TextShadow::default(), Pickable::IGNORE)],
+    ));
+    // crosshair and the action prompt under it
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![
+            (
+                Crosshair,
+                Node { width: px(6), height: px(6), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(3)), ..default() },
+                BackgroundColor(Color::srgba(1.0, 0.97, 0.9, 0.9)),
+                BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.6)),
+                Pickable::IGNORE,
+            ),
+            (
+                Node { position_type: PositionType::Absolute, top: percent(60), width: percent(100), justify_content: JustifyContent::Center, ..default() },
+                Pickable::IGNORE,
+                children![(
+                    PromptBox,
+                    Node { padding: UiRect::axes(px(12), px(5)), border_radius: BorderRadius::all(px(6)), ..default() },
+                    BackgroundColor(Color::srgba(0.08, 0.06, 0.04, 0.72)),
+                    Visibility::Hidden,
+                    Pickable::IGNORE,
+                    children![(PromptText, Text::new(""), tf(b, 15.0), TextColor(CREAM), Pickable::IGNORE)],
+                )],
+            ),
+        ],
     ));
     // tooltip
     commands.spawn((
@@ -341,7 +386,7 @@ fn build_hud(mut commands: Commands, fonts: Res<Fonts>) {
             Pickable::IGNORE,
         ))
         .with_children(|p| {
-            for (label, act) in [("Research ledger  (T)", 0u8), ("Demolish  (X)", 1), ("Rotate  (R)", 2)] {
+            for (label, act) in [("Research ledger  (T)", 0u8), ("Mallet  (X)", 1), ("Rotate  (R)", 2)] {
                 p.spawn((
                     Button,
                     Hovered::default(),
@@ -500,8 +545,20 @@ fn build_ledger(commands: &mut Commands, fonts: &Fonts) {
     commands.entity(book).add_children(&[head, row, foot]);
 }
 
-fn pointer_check(q: Query<(&Hovered, &InheritedVisibility), With<Blocks>>, mut ui: ResMut<UiState>) {
-    ui.pointer_over_ui = q.iter().any(|(h, v)| h.get() && v.get());
+fn pointer_check(
+    q: Query<(&Hovered, &InheritedVisibility), With<Blocks>>,
+    mut ui: ResMut<UiState>,
+    player: Res<crate::player::Player>,
+    mut cross: Single<&mut Visibility, With<Crosshair>>,
+    mut prompt: Single<&mut Text, With<PromptText>>,
+    mut pbox: Single<&mut Visibility, (With<PromptBox>, Without<Crosshair>)>,
+) {
+    **pbox = if ui.prompt.is_empty() || ui.tech_open { Visibility::Hidden } else { Visibility::Inherited };
+    ui.pointer_over_ui = !player.captured && q.iter().any(|(h, v)| h.get() && v.get());
+    **cross = if player.captured && !player.third { Visibility::Inherited } else { Visibility::Hidden };
+    if prompt.0 != ui.prompt {
+        prompt.0 = ui.prompt.clone();
+    }
 }
 
 pub fn era(e: &sim::Econ, play_min: f64) -> (&'static str, u32) {
@@ -590,7 +647,7 @@ fn story(mut game: ResMut<Game>, evs: Res<Evs>, mut ui: ResMut<UiState>, time: R
 
 fn letter_text(id: &str) -> (&'static str, &'static str) {
     match id {
-        "welcome" => ("Little Meadow Creek, 1799", "Brother, the claim is ours, and the red mound holds the gold. Press 2 for a Dig Crew and set it at the foot of the mound with its arrow pointing away. Short of money? Click the mound's edge to pan by hand."),
+        "welcome" => ("Little Meadow Creek, 1799", "Brother, the claim is ours and the red mound holds the gold. Walk up to it (WASD, Shift to run) and hold the mouse button on the loose dirt to pan. When you have $35, press 2 for a Dig Crew, look at the foot of the mound and click. The arrow shows where the dirt comes out. Find me by the assay office door when you want the ledger."),
         "crew" => ("The crew is digging", "Now give the dirt somewhere to go. Lay Wooden Flumes (1, drag to draw a line) from the crew's front, and put a Log Rocker (3) on the line to wash out the gold."),
         "rocker" => ("Wash, then ship", "Run the rocker's front out along flumes to the Mint Depot by the road. A wagon leaves for the Charlotte Mint every 40 seconds with whatever sits in the depot. Watch the flumes: a load that runs off an open end is lost."),
         "first_ship" => ("Our first gold at the Mint!", "Press T to open the ledger. Steam Power buys us a shovel that bites hard rock and a trommel that eats clay. A Smelter (4) before the depot pours ingots, which sell for the full Mint price."),
@@ -709,11 +766,11 @@ fn build_bar(
     }
     let dirs = ["north", "east", "south", "west"];
     mode.0 = if build.demolish {
-        "Demolishing: click a building (half refund)".into()
+        "Mallet out: click a machine to pull it down".into()
     } else if let Some(k) = build.mode {
-        format!("Placing {} facing {}. Right click to stop.", mdef(k).name, dirs[build.dir as usize])
+        format!("Placing {} facing {}. Q or right click to stop.", mdef(k).name, dirs[build.dir as usize])
     } else {
-        "WASD pan, Q/E turn, wheel zoom".into()
+        "WASD walk, Space jump, V view, Tab mouse, H go home".into()
     };
 }
 
@@ -798,9 +855,6 @@ fn tooltip(
         } else if let (Some(cell), Some(_)) = (hover.cell, hover.ground) {
             if let Some(st) = g.m.surface_stratum(cell) {
                 s = format!("{}  ({:.1} m of mound here)", STRATA[st], g.m.h[cell]);
-                if st <= 1 {
-                    s += "\nClick to pan by hand";
-                }
             }
         }
     }

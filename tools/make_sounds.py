@@ -42,4 +42,9 @@ save("deny", env(sweep(200, 150, 0.2) + 0.3*np.sign(sweep(200, 150, 0.2)), r=4),
 save("place", env(sweep(260, 120, 0.12) + noise(0.12, 8)*0.6, a=0.002, r=10), 0.3)
 save("spill", env(noise(0.4, 20) * 2 + sweep(400, 120, 0.4)*0.3, a=0.01, r=5), 0.2)
 save("contract", np.concatenate([bell(n, 0.35, 3) for n in (784, 988, 1175, 1568)]), 0.32)
+# footstep on packed dirt: short low thump with grit
+save("step", env(sweep(140, 60, 0.09) + noise(0.09, 10)*0.8, a=0.002, r=14), 0.16)
+# gold pan swirl: water sloshing round a tin pan
+sw = noise(0.6, 25) * (0.5 + 0.5*np.sin(2*np.pi*3*t(0.6))) + 0.15*sweep(900, 700, 0.6)
+save("swish", env(sw, a=0.05, r=3), 0.14)
 print("ok", sorted(os.listdir(out)))

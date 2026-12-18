@@ -6,7 +6,6 @@ use bevy::{
     asset::RenderAssetUsages,
     core_pipeline::tonemapping::Tonemapping,
     gltf::GltfAssetLabel,
-    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     light::{CascadeShadowConfigBuilder, NotShadowCaster},
     mesh::{Indices, PrimitiveTopology},
     post_process::bloom::Bloom,
@@ -54,13 +53,15 @@ pub struct Terrain {
     pub t: f32,
 }
 
-#[derive(Component)]
-pub struct CamRig {
-    pub focus: Vec3,
-    pub yaw: f32,
-    pub pitch: f32,
-    pub dist: f32,
+/// Things the player bumps into: tree trunks and rocks (circles) and boxes with a top height.
+#[derive(Resource, Default)]
+pub struct Obstacles {
+    pub circles: Vec<(Vec2, f32)>,
+    pub boxes: Vec<(Vec2, Vec2, f32)>,
 }
+
+/// Where Abigail Reed stands with the ledger, by the assay office door.
+pub const ABIGAIL: Vec3 = Vec3::new(-18.6, 0.0, 11.4);
 
 #[derive(Component)]
 pub struct MainCam;
@@ -77,18 +78,19 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(PreStartup, load_assets)
             .add_systems(Startup, setup)
-            .add_systems(Update, (camera_control, terrain_update, spin));
+            .add_systems(Update, (terrain_update, spin));
     }
 }
 
-const MODEL_NAMES: [&str; 34] = [
+const MODEL_NAMES: [&str; 40] = [
+    "abigail", "fp_hammer", "fp_pan", "prospector_arm", "prospector_leg", "prospector_torso",
     "amalgam_table", "arrow", "barrel", "cabin", "conveyor", "depot", "detector", "detector_needle", "dig_crew", "dredge",
     "fence", "flume", "item_clay", "item_dirt", "item_flakes", "item_ingot", "item_nugget", "item_quartz", "item_sulfide",
     "oak_tree", "pine", "rock", "rocker", "sluice_bridge", "smelter", "stamp_mill", "stamp_pestle", "steam_shovel",
     "steam_shovel_arm", "trommel", "trommel_drum", "wagon", "waterwheel", "waterwheel_wheel",
 ];
 
-const SOUNDS: [&str; 12] = ["bell", "buy", "clink", "contract", "deny", "dig", "place", "smelt", "spill", "stamp", "wagon", "wash"];
+const SOUNDS: [&str; 14] = ["bell", "buy", "clink", "contract", "deny", "dig", "place", "smelt", "spill", "stamp", "step", "swish", "wagon", "wash"];
 
 fn load_assets(mut commands: Commands, assets: Res<AssetServer>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
     let mut map = HashMap::new();
@@ -270,9 +272,19 @@ fn setup(
         NotShadowCaster,
     ));
     // scenery
+    let mut obs = Obstacles::default();
     let rot = |a: f32| Quat::from_rotation_y(a);
+    obs.boxes.push((Vec2::new(CABIN.0 - 2.25, CABIN.1 - 1.7), Vec2::new(CABIN.0 + 2.25, CABIN.1 + 1.7), 3.6));
+    obs.boxes.push((Vec2::new(-26.4, 17.45), Vec2::new(-15.0, 17.75), 1.1));
+    commands.spawn((
+        WorldAssetRoot(models.get("abigail")),
+        Transform::from_translation(ABIGAIL).with_rotation(rot(-0.9)),
+        crate::player::Npc,
+    ));
+    obs.circles.push((ABIGAIL.xz(), 0.4));
     commands.spawn((WorldAssetRoot(models.get("cabin")), Transform::from_xyz(CABIN.0, 0.0, CABIN.1).with_rotation(rot(std::f32::consts::PI))));
     for (x, z, a) in [(-16.5, 12.0, 0.3), (-17.2, 12.6, 1.1), (-23.6, 16.4, 0.2)] {
+        obs.circles.push((Vec2::new(x, z), 0.38));
         commands.spawn((WorldAssetRoot(models.get("barrel")), Transform::from_xyz(x, 0.0, z).with_rotation(rot(a))));
     }
     for i in 0..6 {
@@ -306,6 +318,7 @@ fn setup(
         }
         let model = if rng.f32() < 0.6 { "pine" } else { "oak_tree" };
         let s = 0.8 + rng.f32() * 0.5;
+        obs.circles.push((Vec2::new(x, z), 0.35 * s));
         commands.spawn((
             WorldAssetRoot(models.get(model)),
             Transform::from_xyz(x, ground_height(&game.m, x, z) - 0.05, z).with_rotation(rot(rng.f32() * 6.28)).with_scale(Vec3::splat(s)),
@@ -319,89 +332,32 @@ fn setup(
         if z > 14.0 || fac::tile_at(x, z).is_none() {
             continue;
         }
+        obs.circles.push((Vec2::new(x, z), 0.5 + (i % 4) as f32 * 0.15));
         commands.spawn((
             WorldAssetRoot(models.get("rock")),
             Transform::from_xyz(x, 0.0, z).with_rotation(rot(a)).with_scale(Vec3::splat(0.5 + (i % 4) as f32 * 0.15)),
         ));
     }
+    obs.circles.push((Vec2::new(wx, wz), 1.6));
+    commands.insert_resource(obs);
     // light: late-morning Piedmont sun
     commands.spawn((
         DirectionalLight { illuminance: 11000.0, shadow_maps_enabled: true, color: Color::srgb(1.0, 0.95, 0.85), ..default() },
         Transform::from_xyz(-30.0, 50.0, 25.0).looking_at(Vec3::ZERO, Vec3::Y),
         CascadeShadowConfigBuilder { maximum_distance: 140.0, first_cascade_far_bound: 30.0, ..default() }.build(),
     ));
-    // camera
-    let start = if args.warp_min > 0.0 { Vec3::new(1.0, 0.0, 9.0) } else { Vec3::new(1.0, 0.0, 10.0) };
+    // camera: the player's eyes (moved every frame by the player module)
     commands.spawn((
-        CamRig { focus: start, yaw: 0.0, pitch: 0.78, dist: 34.0 },
         MainCam,
         Camera3d::default(),
-        Projection::from(PerspectiveProjection { fov: 50f32.to_radians(), near: 0.3, far: 600.0, ..default() }),
+        Projection::from(PerspectiveProjection { fov: 72f32.to_radians(), near: 0.05, far: 600.0, ..default() }),
         Tonemapping::TonyMcMapface,
         Bloom::NATURAL,
-        DistanceFog { color: SKY, falloff: FogFalloff::Linear { start: 90.0, end: 260.0 }, ..default() },
-        Transform::from_xyz(0.0, 30.0, 40.0).looking_at(Vec3::ZERO, Vec3::Y),
+        DistanceFog { color: SKY, falloff: FogFalloff::Linear { start: 70.0, end: 240.0 }, ..default() },
+        Transform::from_xyz(0.0, 2.0, 20.0),
+        Visibility::default(),
     ));
-}
-
-pub fn rig_transform(r: &CamRig) -> Transform {
-    let off = Vec3::new(r.yaw.sin() * r.pitch.cos(), r.pitch.sin(), r.yaw.cos() * r.pitch.cos()) * r.dist;
-    Transform::from_translation(r.focus + off).looking_at(r.focus, Vec3::Y)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn camera_control(
-    mut q: Single<(&mut CamRig, &mut Transform)>,
-    keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    motion: Res<AccumulatedMouseMotion>,
-    scroll: Res<AccumulatedMouseScroll>,
-    time: Res<Time<Real>>,
-    ui: Res<crate::ui::UiState>,
-    args: Res<Args>,
-) {
-    let (ref mut rig, ref mut tf) = *q;
-    let dt = time.delta_secs();
-    if !args.headless() {
-        let fwd = Vec3::new(-rig.yaw.sin(), 0.0, -rig.yaw.cos());
-        let right = Vec3::new(fwd.z * -1.0, 0.0, fwd.x);
-        let mut mv = Vec3::ZERO;
-        if keys.any_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
-            mv += fwd;
-        }
-        if keys.any_pressed([KeyCode::KeyS, KeyCode::ArrowDown]) {
-            mv -= fwd;
-        }
-        if keys.any_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
-            mv += right;
-        }
-        if keys.any_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
-            mv -= right;
-        }
-        let fast = if keys.pressed(KeyCode::ShiftLeft) { 2.2 } else { 1.0 };
-        let step = dt * (8.0 + rig.dist * 0.6) * fast;
-        rig.focus += mv.normalize_or_zero() * step;
-        if keys.pressed(KeyCode::KeyQ) {
-            rig.yaw += dt * 1.6;
-        }
-        if keys.pressed(KeyCode::KeyE) {
-            rig.yaw -= dt * 1.6;
-        }
-        if mouse.pressed(MouseButton::Middle) || (mouse.pressed(MouseButton::Right) && !ui.right_cancels) {
-            rig.yaw -= motion.delta.x * 0.005;
-            rig.pitch = (rig.pitch + motion.delta.y * 0.004).clamp(0.25, 1.45);
-        }
-        if !ui.pointer_over_ui {
-            let s = match scroll.unit {
-                MouseScrollUnit::Line => scroll.delta.y,
-                MouseScrollUnit::Pixel => scroll.delta.y / 40.0,
-            };
-            rig.dist = (rig.dist * (1.0 - s * 0.1)).clamp(7.0, 85.0);
-        }
-        rig.focus.x = rig.focus.x.clamp(-40.0, 40.0);
-        rig.focus.z = rig.focus.z.clamp(-40.0, 36.0);
-    }
-    **tf = rig_transform(rig);
+    let _ = args;
 }
 
 fn terrain_update(mut terrain: ResMut<Terrain>, evs: Res<Evs>, game: Res<Game>, mut meshes: ResMut<Assets<Mesh>>, time: Res<Time<Real>>) {

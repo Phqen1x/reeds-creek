@@ -614,7 +614,110 @@ def sluice_bridge():
         for sx in (-1, 1): wb((0.12, 0.12, 3.6), (sx * 0.4, y, 1.8), m["oak"])
     export("sluice_bridge")
 
-JOBS = [dig_crew, steam_shovel, dredge, flume, conveyor, arrow, rocker, trommel, amalgam_table, stamp_mill,
+# ---------- people ----------
+def PM():
+    return dict(
+        skin=mat("skin", (0.78, 0.58, 0.44), 0.7),
+        coat=mat("coat", (0.36, 0.25, 0.16), 0.85),
+        shirt=mat("shirt", (0.72, 0.68, 0.58), 0.9),
+        trousers=mat("trousers", (0.22, 0.24, 0.3), 0.9),
+        boot=mat("boot", (0.12, 0.08, 0.05), 0.6),
+        hat=mat("hat", (0.3, 0.24, 0.17), 0.9),
+        beard=mat("beard", (0.33, 0.2, 0.1), 1.0),
+        dress=mat("dress", (0.28, 0.32, 0.42), 0.9),
+        apron=mat("apron", (0.86, 0.83, 0.74), 0.9),
+        bonnet=mat("bonnet", (0.9, 0.86, 0.75), 0.9),
+        hair=mat("hair", (0.25, 0.15, 0.08), 1.0),
+        tin=mat("tin", (0.55, 0.55, 0.56), 0.35, 0.9),
+        dirt=mat("pan_dirt", (0.5, 0.36, 0.24), 1.0),
+        gold=mat("gold", (1.0, 0.72, 0.22), 0.18, 0.98),
+        oak=mat("oak", (0.42, 0.28, 0.16), 0.75),
+        iron=mat("iron_plain", (0.3, 0.3, 0.32), 0.5, 0.9),
+        book=mat("ledger", (0.45, 0.12, 0.08), 0.7),
+        paper=mat("paper", (0.92, 0.88, 0.76), 0.9),
+    )
+
+def head(m, z, beard=True):
+    sphere(0.115, (0, 0, z), m["skin"], (1, 1, 1.1), 24)
+    sphere(0.025, (0, 0.11, z), m["skin"], seg=12)  # nose
+    for sx in (-1, 1): sphere(0.014, (sx * 0.04, 0.1, z + 0.03), m["boot"], seg=8)
+    if beard:
+        sphere(0.1, (0, 0.05, z - 0.07), m["beard"], (1.0, 0.8, 0.9), 16)
+
+def prospector_torso():
+    """Origin at the hips; the body faces Blender +Y."""
+    reset(); m = PM()
+    o = cyl(0.17, 0.58, (0, 0, 0.29), m["coat"], verts=20, bev=0.02)
+    for v in o.data.vertices:
+        v.co.y *= 0.72; v.co.x *= 1.0 + 0.12 * max(0.0, v.co.z - 0.3)
+    box((0.12, 0.04, 0.4), (0, 0.12, 0.32), m["shirt"], 0.01)
+    cyl(0.175, 0.05, (0, 0, 0.06), m["boot"], verts=20).scale = (1, 0.74, 1)
+    box((0.06, 0.03, 0.05), (0, 0.13, 0.06), m["gold"], 0.005)
+    cyl(0.05, 0.08, (0, 0, 0.62), m["skin"], verts=12)
+    head(m, 0.76)
+    sphere(0.105, (0, -0.03, 0.78), m["hair"], (1, 1, 0.85), 18)  # back of the head under the hat
+    cyl(0.21, 0.015, (0, 0, 0.86), m["hat"], verts=28)
+    cyl(0.12, 0.14, (0, 0, 0.93), m["hat"], verts=24, bev=0.02)
+    cyl(0.122, 0.025, (0, 0, 0.88), m["boot"], verts=24)
+    tube([(-0.15, 0.1, 0.5), (0.0, -0.13, 0.3), (0.15, -0.1, 0.05)], 0.012, m["oak"])  # pack strap
+    box((0.26, 0.12, 0.28), (0, -0.17, 0.32), m["apron"], 0.03)  # bedroll pack
+    export("prospector_torso")
+
+def prospector_arm():
+    """Origin at the shoulder, hangs down Blender -Z."""
+    reset(); m = PM()
+    cyl(0.055, 0.56, (0, 0, -0.28), m["coat"], verts=14, bev=0.01)
+    sphere(0.05, (0, 0.01, -0.6), m["skin"], (0.9, 1, 1.1), 12)
+    export("prospector_arm")
+
+def prospector_leg():
+    """Origin at the hip joint, hangs down Blender -Z."""
+    reset(); m = PM()
+    cyl(0.07, 0.72, (0, 0, -0.36), m["trousers"], verts=14, bev=0.01)
+    box((0.11, 0.24, 0.13), (0, 0.04, -0.82), m["boot"], 0.03)
+    cyl(0.075, 0.12, (0, 0, -0.72), m["boot"], verts=14)
+    export("prospector_leg")
+
+def abigail():
+    """Abigail Reed, the partner who keeps the ledger. One piece, origin at her feet."""
+    reset(); m = PM()
+    cone(0.36, 0.17, 0.95, (0, 0, 0.475), m["dress"], verts=28)
+    cone(0.27, 0.15, 0.7, (0, 0.07, 0.5), m["apron"], verts=24).scale = (1, 0.6, 1)
+    o = cyl(0.15, 0.48, (0, 0, 1.18), m["dress"], verts=20); o.scale = (1, 0.7, 1)
+    cyl(0.045, 0.08, (0, 0, 1.45), m["skin"], verts=12)
+    head(m, 1.58, beard=False)
+    sphere(0.125, (0, -0.02, 1.62), m["hair"], (1, 1, 0.9), 20)
+    sphere(0.15, (0, -0.03, 1.63), m["bonnet"], (1, 1.05, 0.95), 20).scale = (1, 1, 1)
+    for sx in (-1, 1):
+        tube([(sx * 0.17, 0, 1.36), (sx * 0.2, 0.06, 1.12), (sx * 0.08, 0.22, 1.08)], 0.045, m["dress"])
+        sphere(0.045, (sx * 0.07, 0.24, 1.08), m["skin"], seg=12)
+    box((0.26, 0.05, 0.2), (0, 0.27, 1.12), m["book"], 0.01, (0.35, 0, 0))
+    box((0.24, 0.04, 0.18), (0, 0.28, 1.125), m["paper"], 0.005, (0.35, 0, 0))
+    export("abigail")
+
+def fp_pan():
+    """First-person view: two forearms holding a gold pan. Origin at the pan; the eye looks along +Y."""
+    reset(); m = PM()
+    o = cone(0.2, 0.13, 0.06, (0, 0, 0), m["tin"], verts=40)
+    cyl(0.135, 0.012, (0, 0, -0.022), m["dirt"], verts=32)
+    for i in range(7):
+        a = i * 2.1; r = 0.03 + (i % 3) * 0.03
+        sphere(0.008 + 0.004 * (i % 2), (math.cos(a) * r, math.sin(a) * r, -0.012), m["gold"], seg=8)
+    for sx in (-1, 1):
+        tube([(sx * 0.28, -0.42, -0.2), (sx * 0.2, -0.08, -0.04)], 0.045, m["coat"])
+        sphere(0.05, (sx * 0.19, -0.03, -0.02), m["skin"], (0.9, 1.1, 0.8), 12)
+    export("fp_pan")
+
+def fp_hammer():
+    """First-person view: a hand holding a builder's mallet. Origin at the hand."""
+    reset(); m = PM()
+    tube([(0.08, -0.4, -0.18), (0, -0.04, 0)], 0.045, m["coat"])
+    sphere(0.055, (0, 0, 0), m["skin"], (0.9, 1.1, 1.0), 12)
+    cyl(0.018, 0.42, (0, 0.02, 0.12), m["oak"], verts=10)
+    o = cyl(0.05, 0.2, (0, 0.02, 0.34), m["iron"], (0, math.pi / 2, 0), 16)
+    export("fp_hammer")
+
+JOBS = [prospector_torso, prospector_arm, prospector_leg, abigail, fp_pan, fp_hammer, dig_crew, steam_shovel, dredge, flume, conveyor, arrow, rocker, trommel, amalgam_table, stamp_mill,
         detector, smelter, depot, wagon, items, pine, oak_tree, cabin, waterwheel, rock, fence, barrel, sluice_bridge]
 
 if __name__ == "__main__":

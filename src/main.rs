@@ -2,6 +2,7 @@
 //! Dig a finite mountain, belt it through crushers and washers, smelt the gold and ship it to the Charlotte Mint.
 mod fac;
 mod play;
+mod player;
 mod sim;
 mod ui;
 mod view;
@@ -207,7 +208,7 @@ fn main() {
                 })
                 .set(AssetPlugin { file_path: asset_dir(), ..default() }),
         )
-        .add_plugins((world::WorldPlugin, view::ViewPlugin, play::PlayPlugin, ui::UiPlugin))
+        .add_plugins((world::WorldPlugin, view::ViewPlugin, player::PlayerPlugin, play::PlayPlugin, ui::UiPlugin))
         .add_systems(Startup, set_speed)
         .add_systems(FixedUpdate, sim_step)
         .add_systems(PreUpdate, hand_out_events)

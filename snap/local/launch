@@ -6,6 +6,14 @@ export LD_LIBRARY_PATH="$SNAP/usr/lib/$ARCH:$SNAP/usr/lib/$ARCH/alsa-lib${LD_LIB
 export ALSA_CONFIG_PATH="$SNAP/etc/asound.conf"
 export ALSA_CONFIG_DIR="$SNAP/usr/share/alsa"
 export ALSA_PLUGIN_DIR="$SNAP/usr/lib/$ARCH/alsa-lib"
+# Keyboard maps, compose tables and mouse cursors: core24 ships none of them, and the host's
+# /usr/share isn't visible inside the snap.
+export XKB_CONFIG_ROOT="$SNAP/usr/share/X11/xkb"
+for d in "$SNAP/usr/share/X11/locale" "$SNAP/gpu-2404/usr/share/X11/locale"; do
+  [ -d "$d" ] && export XLOCALEDIR="$d" && break
+done
+export XCURSOR_PATH="$SNAP/usr/share/icons"
+export XCURSOR_THEME=Adwaita
 # Window system. Inside the snap XDG_RUNTIME_DIR is /run/user/UID/snap.reeds-creek, so a
 # relative WAYLAND_DISPLAY (wayland-0) points at nothing and winit panics with NoCompositor.
 # Link the compositor's socket in; if it can't be found, fall back to X11/Xwayland.

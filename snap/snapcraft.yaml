@@ -1,5 +1,5 @@
 name: reeds-creek
-version: '0.3.1'
+version: '0.3.2'
 summary: First-person gold-rush factory game
 description: |
   Reed's Creek: The Carolina Gold Works. Walk the claim as a prospector, pan the creek,
@@ -19,6 +19,19 @@ apps:
     plugs: [desktop, wayland, x11, opengl, audio-playback]
 
 plugs:
+  cursors:
+    plugin: nil
+    stage-packages: [adwaita-icon-theme]
+    override-build: |
+      craftctl default
+      mkdir -p $CRAFT_PART_INSTALL/usr/share/icons/default
+      printf '[Icon Theme]\nInherits=Adwaita\n' > $CRAFT_PART_INSTALL/usr/share/icons/default/index.theme
+    stage:
+      - usr/share/icons/Adwaita/cursors
+      - usr/share/icons/Adwaita/cursor.theme
+      - usr/share/icons/Adwaita/index.theme
+      - usr/share/icons/default/index.theme
+
   gpu-2404:
     interface: content
     target: $SNAP/gpu-2404
@@ -37,6 +50,8 @@ parts:
       - libxi6
       - libxkbcommon0
       - libxkbcommon-x11-0
+      - xkb-data        # keyboard maps (core24 has none)
+      - libx11-data     # compose tables (gpu-2404 cleanup may drop these; mesa-2404 has them)
     override-build: |
       craftctl default
       # the game looks for assets/ beside its binary
@@ -53,7 +68,7 @@ parts:
     stage: [bin/launch, etc/asound.conf]
 
   gpu-2404:
-    after: [game]
+    after: [game, cursors]
     source: https://github.com/canonical/gpu-snap.git
     plugin: dump
     override-prime: |

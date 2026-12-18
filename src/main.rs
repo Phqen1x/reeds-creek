@@ -181,7 +181,61 @@ fn warp(g: &mut Game, minutes: f32) {
     }
 }
 
+/// Pick Wayland only when its socket actually answers; otherwise fall back to X11.
+/// winit chooses Wayland whenever WAYLAND_DISPLAY is set and panics (NoCompositor) if the
+/// socket can't be reached, which happens inside a snap whose runtime dir is private.
+#[cfg(target_os = "linux")]
+fn pick_window_system() {
+    use std::os::unix::{fs::MetadataExt, net::UnixStream};
+    use std::path::PathBuf;
+    let x11 = |why: &str| {
+        // SAFETY: called first thing in main, before any other thread exists.
+        unsafe {
+            std::env::remove_var("WAYLAND_DISPLAY");
+            std::env::remove_var("WAYLAND_SOCKET");
+        }
+        eprintln!("reeds-creek: using X11 ({why})");
+    };
+    if std::env::var_os("REEDS_CREEK_X11").is_some() {
+        return x11("REEDS_CREEK_X11 is set");
+    }
+    if std::env::var_os("WAYLAND_SOCKET").is_some() {
+        return;
+    }
+    let Some(name) = std::env::var_os("WAYLAND_DISPLAY").map(PathBuf::from) else { return };
+    let mut tries = Vec::new();
+    if name.is_absolute() {
+        tries.push(name.clone());
+    } else {
+        if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) {
+            tries.push(rt.join(&name));
+            if let Some(real) = rt.to_str().and_then(|r| r.split("/snap.").next()) {
+                tries.push(PathBuf::from(real).join(&name));
+            }
+        }
+        if let Ok(m) = std::fs::metadata("/proc/self") {
+            tries.push(PathBuf::from(format!("/run/user/{}", m.uid())).join(&name));
+        }
+    }
+    for path in &tries {
+        match UnixStream::connect(path) {
+            Ok(_) => {
+                // SAFETY: as above, still single-threaded.
+                unsafe { std::env::set_var("WAYLAND_DISPLAY", path) };
+                eprintln!("reeds-creek: using Wayland at {}", path.display());
+                return;
+            }
+            Err(e) => eprintln!("reeds-creek: Wayland socket {} not usable: {e}", path.display()),
+        }
+    }
+    if std::env::var_os("DISPLAY").is_some() {
+        x11("no reachable Wayland socket");
+    }
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    pick_window_system();
     let args = parse_args();
     let mut game = load_game(&args);
     if args.warp_min > 0.0 {

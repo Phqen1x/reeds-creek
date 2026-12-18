@@ -6,6 +6,30 @@ export LD_LIBRARY_PATH="$SNAP/usr/lib/$ARCH:$SNAP/usr/lib/$ARCH/alsa-lib${LD_LIB
 export ALSA_CONFIG_PATH="$SNAP/etc/asound.conf"
 export ALSA_CONFIG_DIR="$SNAP/usr/share/alsa"
 export ALSA_PLUGIN_DIR="$SNAP/usr/lib/$ARCH/alsa-lib"
+# Window system. Inside the snap XDG_RUNTIME_DIR is /run/user/UID/snap.reeds-creek, so a
+# relative WAYLAND_DISPLAY (wayland-0) points at nothing and winit panics with NoCompositor.
+# Link the compositor's socket in; if it can't be found, fall back to X11/Xwayland.
+# Set REEDS_CREEK_X11=1 to always use X11.
+if [ -n "$REEDS_CREEK_X11" ]; then
+  unset WAYLAND_DISPLAY WAYLAND_SOCKET
+elif [ -n "$XDG_RUNTIME_DIR" ] && [ -n "$WAYLAND_DISPLAY" ]; then
+  REAL_RUNTIME="${XDG_RUNTIME_DIR%/snap.*}"
+  case "$WAYLAND_DISPLAY" in
+    /*) WL_SOCK="$WAYLAND_DISPLAY" ;;
+    *)  WL_SOCK="$REAL_RUNTIME/$WAYLAND_DISPLAY" ;;
+  esac
+  if [ -S "$WL_SOCK" ]; then
+    mkdir -p -m 700 "$XDG_RUNTIME_DIR" 2>/dev/null
+    if [ -d "$XDG_RUNTIME_DIR" ] && [ ! -S "$XDG_RUNTIME_DIR/${WAYLAND_DISPLAY##*/}" ]; then
+      ln -sf "$WL_SOCK" "$XDG_RUNTIME_DIR/${WAYLAND_DISPLAY##*/}" 2>/dev/null
+    fi
+    # An absolute path always works, whether or not the link could be made.
+    export WAYLAND_DISPLAY="$WL_SOCK"
+  else
+    unset WAYLAND_DISPLAY
+  fi
+fi
+
 if [ -n "$XDG_RUNTIME_DIR" ]; then
   export PULSE_SERVER="unix:${XDG_RUNTIME_DIR%/snap.*}/pulse/native"
   [ -S "${PULSE_SERVER#unix:}" ] || export PULSE_SERVER="unix:/run/user/$(id -u)/pulse/native"
